@@ -479,10 +479,12 @@ URL_RE = re.compile(
     r"\b[a-zA-Z][a-zA-Z0-9+.\-]*://(?:\[[0-9A-Fa-f:.]+\])?[^\s\"'`<>)\]},]*"
 )
 # A host written in prose with no scheme. The suffix must end the name:
-# \b would match the "home" of home-assistant.io.
+# \b would match the "home" of home-assistant.io. A file extension after the suffix
+# makes a file name (settings.local.json, CLAUDE.local.md) and no host.
 BARE_HOST_RE = re.compile(
     r"(?<![\w.-])(?:[a-z0-9][a-z0-9-]*\.)+"
-    r"(?:corp|home|home\.arpa|intranet|internal|lan|local|localdomain)(?![\w-])",
+    r"(?:corp|home|home\.arpa|intranet|internal|lan|local|localdomain)"
+    r"(?![\w-]|\.[a-z])",
     re.IGNORECASE,
 )
 # A host made of anything else is a template - f"http://{host}/" - not a host.
@@ -771,6 +773,11 @@ def scan_controls(name_re: Any) -> None:
         fired(f"control line naming control{suffix} in prose", "private suffix"),
         f"the private-suffix rule did not match a bare {suffix} host, so a "
         "clean result says nothing about the suffixed names in the tree",
+    )
+    check(
+        not fired("control line naming settings.local.json", "private suffix"),
+        "the private-suffix rule matched the file name settings.local.json, "
+        "which names no host",
     )
     octets = [index * 17 for index in range(1, 7)]
     # Bit 0x02 of the first octet clear is the universally administered half,
