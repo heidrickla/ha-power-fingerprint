@@ -39,7 +39,7 @@ async def test_setup_and_unload(hass: HomeAssistant, config_entry, powered):
 async def test_removing_the_entry_deletes_the_learned_library(
     hass: HomeAssistant, config_entry, powered, hass_storage
 ):
-    """The README promises the .storage file goes with the entry. Prove it.
+    """docs/configuration.md promises the .storage file goes with the entry. Prove it.
 
     Unload writes the store, so the key is present before removal; the entry
     is keyed on its id, and a leftover file could never be found again.

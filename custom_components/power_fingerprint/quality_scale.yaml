@@ -46,7 +46,7 @@ rules:
       opaque, so the rule holds with nothing to declare.
   docs-actions:
     status: done
-    comment: README "Actions" lists every field of every action with its default.
+    comment: docs/reference.md "Actions" lists every field of every action with its default.
   docs-conditions:
     status: exempt
     comment: This integration does not provide conditions.
@@ -55,7 +55,7 @@ rules:
   docs-removal-instructions:
     status: done
     comment: |
-      README "Removing it". async_remove_entry deletes the store file.
+      docs/configuration.md "Removing it". async_remove_entry deletes the store file.
   docs-triggers:
     status: exempt
     comment: This integration does not provide triggers.
@@ -94,7 +94,7 @@ rules:
   config-entry-unloading: done
   docs-configuration-parameters:
     status: done
-    comment: README "Configuration" tables the six fields; reconfigure and options are described as the code behaves.
+    comment: docs/configuration.md "Fields" tables the seven fields; reconfigure and options are described as the code behaves.
   docs-installation-parameters: done
   entity-unavailable:
     status: done

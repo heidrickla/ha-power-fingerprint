@@ -52,7 +52,7 @@ Device labels are counted again with each device trace shifted by 3, 7, 13 and 1
 
 ## Quality scale
 
-Built to Home Assistant's Integration Quality Scale, tracked rule by rule in [`quality_scale.yaml`](custom_components/power_fingerprint/quality_scale.yaml) with a reason on every exemption.
+Built to Home Assistant's Integration Quality Scale, tracked rule by rule in [`quality_scale.yaml`](../custom_components/power_fingerprint/quality_scale.yaml) with a reason on every exemption.
 
 Every rule is `done` or `exempt` with a written reason, and the file says which. `test-coverage` is `done`: coverage is over 99% of `custom_components/power_fingerprint` and the build fails below 95%.
 

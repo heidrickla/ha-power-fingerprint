@@ -3,8 +3,8 @@
 Weaker than the rest of the integration and never to be presented as the same
 thing. With a clamp per breaker the separation is done in hardware; with one
 meter every appliance is superimposed on a single trace and small loads are not
-in it at all. Reliable above roughly a kilowatt, unreliable below - see the
-README for the measured recovery rates.
+in it at all. Reliable above roughly a kilowatt, unreliable below - see
+docs/how-it-works.md, Virtual circuits.
 
 A load is identified by its on-step and matching off-step. `segment()` is not
 usable here: it finds runs by watching a trace fall back to idle, and a

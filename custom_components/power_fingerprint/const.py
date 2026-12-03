@@ -71,7 +71,7 @@ CONFIDENCE_PROFILES: dict[str, dict[str, float]] = {
         "absence_patience": 3.0,
         "breaker_floor_w": 6.0,
     },
-    # What the measurements in the README were taken with.
+    # The default.
     "balanced": {
         "min_step_match": 0.35,
         "min_margin": 0.15,
