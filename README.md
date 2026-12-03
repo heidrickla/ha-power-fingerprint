@@ -2,7 +2,7 @@
 
 Identify what is running on a circuit from the shape of its load.
 
-A Home Assistant integration for panels with per-circuit power monitoring. It takes `device_class: power` sensors and does not care where they come from, but see [What it has been tested against](#what-it-has-been-tested-against).
+A Home Assistant custom integration for panels with per-circuit power monitoring. It reads any `device_class: power` sensors, whichever integration provides them, and needs no machine learning, cloud service or extra hardware. Install it from HACS ([Installation](#installation)), then read the [first result](#first-result).
 
 ## Screenshots
 
@@ -18,13 +18,72 @@ With no power sensors yet, setup says what it needs and checks again on Submit.
 
 The service device fed by example power sensors: 80 W of the mains reading is on no monitored circuit. The standby figures fill in as history builds up.
 
+## Installation
+
+[![Open your Home Assistant instance and open this repository in HACS.](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=heidrickla&repository=ha-power-fingerprint&category=integration)
+
+1. Press the button above, then Download in HACS, and restart Home Assistant when it asks.
+2. Press this button to start the setup:
+
+[![Open your Home Assistant instance and start setting up Power Fingerprint.](https://my.home-assistant.io/badges/config_flow_start.svg)](https://my.home-assistant.io/redirect/config_flow_start/?domain=power_fingerprint)
+
+The setup asks for nothing to be typed:
+
+1. Power Fingerprint: the whole-panel power sensor and the circuit power sensors. They are already selected when your energy dashboard names them (its grid power sensor in a house with no solar or battery, and its individual devices' power sensors), or when the meter that reads the mains also reads circuits that add up to it. Check them and press Submit.
+2. Electricity price: shown only when the energy dashboard has no price per kWh. Press Submit to keep 0.13, or enter what you pay.
+
+The Advanced section of the first screen holds the coverage tolerance, the confidence, the breaker-trip probe and the switch/circuit pairs; the defaults fit most panels. If Home Assistant has fewer than two power sensors, the setup says what provides them, and Submit checks again.
+
+Without the buttons: HACS, the three-dot menu, Custom repositories, add `https://github.com/heidrickla/ha-power-fingerprint` as an Integration, download Power Fingerprint and restart; then Settings, Devices & services, Add integration, Power Fingerprint. Manual install: copy `custom_components/power_fingerprint/` into your configuration's `custom_components` folder and restart.
+
+Home Assistant 2026.8 or later, which supplies the Python 3.14 the source uses. The brand images ship inside the integration.
+
+There is no discovery, and there is nothing to discover: this integration reads sensors another integration has already created, so it is added by hand and asks which of those sensors to use. Only one entry is allowed, because a second would count every circuit twice.
+
+Entities group under a single service device. `Download diagnostics` produces a report with entity ids pseudonymised, since entity names describe rooms and appliances and diagnostics files end up in public issue trackers.
+
+Renaming a source sensor on the meter's integration is followed: the circuit list, the switch/circuit pairs, the learned library and this integration's own entities all move with it. Renaming the mains, a circuit or a pair member updates the config entry, which reloads it. Renaming an entity that appears only in the learned library does not reload.
+
+### Requirements
+
+| Requirement | Detail |
+|---|---|
+| A whole-panel power sensor | Any `device_class: power` sensor reading the mains. |
+| At least one circuit power sensor | One per breaker. Leave out phase and total sensors or they are counted twice. Breaker-trip detection reads their long-term statistics, which need `state_class: measurement`. |
+| The recorder | Seeds the 24-hour window at startup, supplies history for `learn` and `map_devices`, and hourly statistics for which circuits are watched for trips. Without it the entry still loads, standby figures take a day to mean anything, those two actions refuse with an error saying the recorder is not running, and no circuit is watched for trips until it has 168 hours of live readings since Home Assistant last started or the entry last loaded. |
+
+Setup validates this before the entry is created: a sensor that does not exist, is not reporting a number, or is not in a power unit is refused by name, and the message says whether it was the mains or a circuit that failed. If a sensor's unit later changes to a non-power unit, a repair issue names it.
+
+### Removing it
+
+Settings -> Devices & Services -> Power Fingerprint -> Delete. That removes the entry, its device and every entity, and deletes the fingerprint library in `.storage/power_fingerprint.<entry_id>`. Nothing is left behind; re-adding the integration starts from an empty library.
+
+An automation paused for a probe is recorded to storage before being switched off, and restored at the next startup.
+
+### Reconfiguring
+
+Reconfigure (the entry's own menu) and Configure (the options button) show all seven fields on one form and run the same validation as setup. Reconfigure writes to the entry data and clears any saved options; Configure writes options, which take precedence at runtime. Either one reloads the entry.
+
+### First result
+
+After setup, `sensor.power_fingerprint_unmonitored_load` reads the mains minus the sum of the circuits, in watts, and `binary_sensor.power_fingerprint_ct_coverage_fault` reads `off` while that figure is inside the tolerance. With the example sensors in the device screenshot the unmonitored load reads 80 W. Standby power and cost fill in as history builds up.
+
+Name a fingerprint to get an appliance sensor per circuit:
+
+```yaml
+action: power_fingerprint.learn
+data:
+  circuits: sensor.circuit_21_power
+```
+
+The action returns a description of each shape it found; `power_fingerprint.label` gives one a name (see [Learning fingerprints](#learning-fingerprints)).
+
 ## Why this is not NILM
 
 Non-intrusive load monitoring tries to pull thirty overlapping appliances out of one meter reading. That is hard, which is why the field uses neural networks.
 
 With a CT on each circuit the separation is already done in hardware. What is left is telling apart the two or three appliances sharing one circuit, which needs a handful of features and no machine learning.
 
-On the development install the circuits sum to within 28 W of a 6,556 W mains reading. There is nothing meaningful left to disaggregate.
 
 ## Entities
 
@@ -89,7 +148,7 @@ An entity keeps the id it was registered with: the registry asks for a suggested
 ## What people use it for
 
 - Notify when the laundry finishes, with no sensor attached to the machine.
-- Find which of 27 breakers a device is on.
+- Find which breaker a device is on.
 - Know when a breaker trips, and what went with it.
 - See standby draw per circuit, and what it costs.
 - Detect a CT coming loose, in either direction.
@@ -154,62 +213,6 @@ automation:
 
 `learn` replaces a circuit's candidates. Each name already given moves to the nearest new shape within the match tolerance, whatever order the shapes come in. A named shape that did not run in the window is kept. To drop one, rename it to `unnamed_N` before learning.
 
-## Installation
-
-[![Open your Home Assistant instance and open this repository in HACS.](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=heidrickla&repository=ha-power-fingerprint&category=integration)
-
-1. Press the button above, then Download in HACS, and restart Home Assistant when it asks.
-2. Press this button to start the setup:
-
-[![Open your Home Assistant instance and start setting up Power Fingerprint.](https://my.home-assistant.io/badges/config_flow_start.svg)](https://my.home-assistant.io/redirect/config_flow_start/?domain=power_fingerprint)
-
-The setup asks for nothing to be typed:
-
-1. Power Fingerprint: the whole-panel power sensor and the circuit power sensors. They are already selected when your energy dashboard names them (its grid power sensor in a house with no solar or battery, and its individual devices' power sensors), or when the meter that reads the mains also reads circuits that add up to it. Check them and press Submit.
-2. Electricity price: shown only when the energy dashboard has no price per kWh. Press Submit to keep 0.13, or enter what you pay.
-
-The Advanced section of the first screen holds the coverage tolerance, the confidence, the breaker-trip probe and the switch/circuit pairs; the defaults fit most panels. If Home Assistant has fewer than two power sensors, the setup says what provides them, and Submit checks again.
-
-Without the buttons: HACS, the three-dot menu, Custom repositories, add `https://github.com/heidrickla/ha-power-fingerprint` as an Integration, download Power Fingerprint and restart; then Settings, Devices & services, Add integration, Power Fingerprint. Manual install: copy `custom_components/power_fingerprint/` into your configuration's `custom_components` folder and restart.
-
-Home Assistant 2026.8 or later. A device belongs to one config entry from 2026.8, and a stray device entry is removed with `async_remove_device`, the call that replaces the config-entry parameters removed in 2027.8. The config flow uses APIs added in 2024.12, and the brand images ship inside the repository, which Home Assistant serves at `/api/brands/integration/power_fingerprint/` from 2026.3. The source uses Python 3.14 syntax, which every Home Assistant release from 2026.3 supplies: each declares `requires-python >=3.14.2`.
-
-| Reader | Reads | Result |
-|---|---|---|
-| Home Assistant | `/api/brands/integration/power_fingerprint/icon.png` | The shipped icon |
-| HACS default-store validator | `custom_components/power_fingerprint/brand/icon.png` | The shipped icon |
-| HACS panel | `brands.home-assistant.io` CDN | The CDN placeholder |
-
-The HACS panel's icon column requests the CDN path rather than the Home Assistant proxy, so it shows a placeholder (hacs/integration issue 5223).
-
-`hacs.json` sets no `country`. That key filters the store listing to the countries it names. This integration reads power sensors Home Assistant already has: no vendor, no cloud, no regional service. Naming a country would hide the listing from everyone outside it and gain nothing.
-
-There is no discovery, and there is nothing to discover: this integration reads sensors another integration has already created, so it is added by hand and asks which of those sensors to use. Only one entry is allowed, because a second would count every circuit twice.
-
-Entities group under a single service device. `Download diagnostics` produces a report with entity ids pseudonymised, since entity names describe rooms and appliances and diagnostics files end up in public issue trackers.
-
-Renaming a source sensor on the meter's integration is followed: the circuit list, the switch/circuit pairs, the learned library and this integration's own entities all move with it. Renaming the mains, a circuit or a pair member updates the config entry, which reloads it. Renaming an entity that appears only in the learned library does not reload.
-
-### Requirements
-
-| Requirement | Detail |
-|---|---|
-| A whole-panel power sensor | Any `device_class: power` sensor reading the mains. |
-| At least one circuit power sensor | One per breaker. Leave out phase and total sensors or they are counted twice. Breaker-trip detection reads their long-term statistics, which need `state_class: measurement`. |
-| The recorder | Seeds the 24-hour window at startup, supplies history for `learn` and `map_devices`, and hourly statistics for which circuits are watched for trips. Without it the entry still loads, standby figures take a day to mean anything, those two actions refuse with an error saying the recorder is not running, and no circuit is watched for trips until it has 168 hours of live readings since Home Assistant last started or the entry last loaded. |
-
-Setup validates this before the entry is created: a sensor that does not exist, is not reporting a number, or is not in a power unit is refused by name, and the message says whether it was the mains or a circuit that failed. If a sensor's unit later changes to a non-power unit, a repair issue names it.
-
-### Removing it
-
-Settings -> Devices & Services -> Power Fingerprint -> Delete. That removes the entry, its device and every entity, and deletes the fingerprint library in `.storage/power_fingerprint.<entry_id>`. Nothing is left behind; re-adding the integration starts from an empty library.
-
-An automation paused for a probe is recorded to storage before being switched off, and restored at the next startup.
-
-### Reconfiguring
-
-Reconfigure (the entry's own menu) and Configure (the options button) show all seven fields on one form and run the same validation as setup. Reconfigure writes to the entry data and clears any saved options; Configure writes options, which take precedence at runtime. Either one reloads the entry.
-
 ## Confidence
 
 One setting rather than a dozen thresholds:
@@ -222,7 +225,7 @@ One setting rather than a dozen thresholds:
 
 It moves step match, margin, correlation, probes required to agree, cluster tightness, absence patience and the breaker-trip eligibility floor together. An unrecognised value falls back to balanced.
 
-The thresholds are not exposed individually because they were derived by measuring against a house with 27 clamps to check answers against, which most installs do not have.
+The thresholds are not exposed individually because they were derived by measuring against a house with a clamp on every circuit to check answers against, which most installs do not have.
 
 ## Controls
 
@@ -332,8 +335,6 @@ The trip gains `outage`: `casualties` with each device's signal and times, `answ
 
 It applies a name only where the circuit has exactly one learned shape and its title contains something other than a number. A circuit with several shapes has its suggestion returned rather than applied. It never overwrites a name a person gave.
 
-On the development install this named 12 of 21 circuits and returned 8 with suggestions.
-
 ## Learning fingerprints
 
 Two services. Clustering finds the recurring shapes and cannot name them; naming needs someone who knows what is plugged in.
@@ -402,8 +403,6 @@ data:
   source: "Manufacturer specification"
 ```
 
-On the development install a 7-day run read 2,087 entities as 748 series and 126,393 events in 27 s.
-
 ## Passive and active together
 
 `map_devices` correlates each self-metering device against every circuit. `verify_circuit` switches a device and watches which circuit moves. Passive covers everything at once but is inference; active is measurement but touches one device at a time.
@@ -430,20 +429,6 @@ An automation is never paused if it touches any entity in these domains, or any 
 The list is a denylist and deliberately broad: the cost of leaving an automation running is a noisier measurement, the cost of pausing the wrong one is a door that stays locked or a leak alert that never fires. Refusals are returned in the action's response, not swallowed.
 
 The pause list is written to storage before anything is switched off, and restored at the next startup if a probe dies mid-run.
-
-### Field results
-
-18 devices probed across seven rooms. Placements that survived three agreeing probes:
-
-| Circuit | Devices |
-|---|---|
-| `circuit_18` | Kitchen counter lights, kitchen ceiling lights, dining room light |
-| `circuit_30` | Guest bathroom vent, shared hallway outlet, pantry light, archway lights |
-| `circuit_22` | Living room ceiling lights |
-| `circuit_12` | Shared bathroom vent |
-| `circuit_16` | Kitchen pendant lights |
-
-Six of seven disputed placements collapsed to `unknown` when three probes had to agree, having been reported as `measured` at `probes: 1`.
 
 ## Actions
 
@@ -518,6 +503,30 @@ Correlate every self-metering power sensor against every circuit and record wher
 | `step` | measured from the meter's own history | Grid seconds to resample onto, 1 to 300. |
 | `min_correlation` | confidence setting (0.65 / 0.50 / 0.35) | Below this a device is left unplaced. Lower places more devices and more of them wrongly. 0 to 1. |
 
+### `correlate`
+
+Line each shape's runs up against the recorder's state changes and return the entities that move with them. Returns a response and changes nothing. See [Names from events](#names-from-events).
+
+| Field | Default | Meaning |
+|---|---|---|
+| `circuits` | every circuit with a learned shape | Limit to these power sensors. |
+| `days` | 7 | Days of history to read, 1 to 30. |
+| `window` | 30 | Seconds either side of a run's start or end within which a change counts as a match, 10 to 300. |
+| `include_named` | `false` | Also test shapes that already have a name. |
+| `limit` | 5 | Suggestions returned per shape, 1 to 20. |
+
+### `set_device_power`
+
+Store what a device is and what it draws, from its specification, for [Names from events](#names-from-events) to judge fits by. Stores to the integration's own library; no response.
+
+| Field | Default | Meaning |
+|---|---|---|
+| `device_id` | required | The device. |
+| `kind` | required unless `remove` | `load`, `switch` or `sensor`. |
+| `typical_w`, `max_w` | none | Typical and maximum draw in watts, 0 to 100000. |
+| `source` | none | Where the figures came from. |
+| `remove` | `false` | Delete the stored rating. |
+
 ### `autolabel`
 
 Name every learned shape whose circuit already says what it is. No fields. See [Naming](#naming).
@@ -531,35 +540,6 @@ Add a label naming the circuit to each mapped device, so devices can be filtered
 | `dry_run` | `true` | Show what would happen and change nothing. |
 | `remove` | `false` | Take the circuit labels back off every device instead. |
 | `prefix` | `Circuit` | What each label is called before the circuit's name. |
-
-## Tools
-
-Development scripts in `tools/`, run from a workstation. Most read the REST API; `labelled_set.py` reads exported traces. They load the pure modules by path and need no Home Assistant install.
-
-The REST tools read `HA_URL` and `HA_TOKEN` and verify the install's certificate. `HA_INSECURE=1` accepts a self-signed one.
-
-| Script | Purpose |
-|---|---|
-| `identify.py` | Segment and cluster history for one circuit. |
-| `attribute.py` | Map self-metering devices to circuits. |
-| `virtual_circuits.py` | Infer appliances from a whole-house meter, with `--validate` against real clamps. |
-| `one_appliance.py` | Test whether the mains contains one known circuit's runs, with its chance baseline. |
-| `validate_local.py` | The offline half of the HACS and hassfest checks. |
-| `hooks/pre-push` | Runs `validate_local.py` at push time. Copy it to `.git/hooks/`. |
-| `make_brand.py` | Generate and size-check the brand images. |
-| `labelled_set.py` | Build a labelled set of runs from exported recorder history, freeze it by hash, and score matching changes on it. |
-
-### Labelled set
-
-`labelled_set.py` reads one exported trace per entity; its docstring gives the recorder query. Labels come from outside the matcher:
-
-| Source | A run is labelled |
-|---|---|
-| `dedicated` | On a breaker that feeds one appliance, every run is that appliance. |
-| `declared`, `probe` | A metered device whose own on-stretch starts and ends with the run, at a matching draw. A run it reads off for throughout lists it as absent; unread time is neither. |
-| `summed` | The sum of two dedicated circuits' traces, labelled by which one ran, or both. |
-
-Device labels are counted again with each device trace shifted by 3, 7, 13 and 19 hours, which gives what coincidence alone labels. Runs split by start time into fit (14 days), tune (6) and held-out (the rest). `score` learns on fit, names each shape by its labelled members, and counts correct, wrong, unknown and partial answers per circuit, per run or with `--live` at every poll the coordinator would make. A wrong answer counts twice against a correct one.
 
 ## Configuration
 
@@ -611,7 +591,7 @@ logger:
 
 Four things in `analysis.py` exist because the obvious approach failed, each with a regression test.
 
-Otsu's method, not a percentile, for the on/off threshold. A percentile assumes a duty cycle. On a furnace at 68% duty the 40th percentile lands inside a run, putting the threshold above the load, and the circuit reports zero runs across 98,849 samples with no error anywhere.
+Otsu's method, not a percentile, for the on/off threshold. A percentile assumes a duty cycle. On a furnace at 68% duty the 40th percentile lands inside a run, putting the threshold above the load, and the circuit reports zero runs with no error anywhere.
 
 Events keep their sub-threshold samples. Storing only samples above the threshold pins `floor_w` to the threshold by construction, destroying the feature that separates a washer from a dryer.
 
@@ -621,37 +601,30 @@ The floor while running is the discriminator. A washer and dryer sharing a circu
 
 ### Resolution limit
 
-An appliance shorter than a few reporting intervals is two or three data points and cannot be fingerprinted. At the ~6 s the development install publishes, that covers kettles, microwaves and disposals.
+An appliance shorter than a few reporting intervals is two or three data points and cannot be fingerprinted. At a 6 s reporting interval that covers kettles, microwaves and disposals.
 
-## What it has been tested against
+## Meters and units
 
-One meter: an ESPHome-flashed Emporia Vue, 2 units, 27 circuits, publishing every ~6 s. Nothing here is written against a vendor API.
-
-Two properties of a meter matter, and both are measured rather than assumed:
+Two properties of a meter matter, and both are measured rather than assumed. Nothing here is written against a vendor API.
 
 | Property | Why | Handling |
 |---|---|---|
 | Unit | Every threshold is in watts. `device_class: power` does not constrain the unit. | Converted at ingestion (W, kW, MW, GW, mW, BTU/h). A non-power unit is dropped and named in the log once. |
 | Reporting cadence | Sets the step-matching window. | Measured from your own history as the median inter-sample gap. |
 
-Measured on the development install:
-
-- The mains sensor reports kilowatts while all 27 circuits report watts, on the same brand and integration. Configured as mains, coverage compared 1.38 against 2,316.
-- The cadence is ~6.1 s. Measured two ways on two circuits: 14,141 rows over 86,395 s, median gap 6.18 s. Both are upper bounds, since Home Assistant does not restamp an unchanged value.
-
 ## Self-metering devices
 
-Most homes with per-circuit monitoring also have devices that meter themselves. The development install has 40 alongside 27 circuits. They give labelled fingerprints without asking anyone, allow a known device to be subtracted from a shared circuit, and support automatic device-to-circuit mapping.
+Most homes with per-circuit monitoring also have devices that meter themselves. They give labelled fingerprints without asking anyone and support automatic device-to-circuit mapping.
 
-Attribution should be treated as a suggestion. Correlation alone placed 2 of 20 devices, because a 10 W lamp contributes almost nothing to the variance of a circuit swinging hundreds of watts. Step matching lifted that to 13. Requiring the winner to beat the runner-up then correctly refused four office lights that always switch together.
+Attribution should be treated as a suggestion. Correlation alone misses a small load on a circuit that swings hundreds of watts, because a 10 W lamp contributes almost nothing to the variance. Step matching recovers most of those, and requiring the winner to beat the runner-up refuses devices that always switch together, such as lights on one switch.
 
-The grid is measured rather than fixed. At a 12 s grid against a meter publishing every 6 s, one circuit claimed devices from three unrelated areas; at the measured 6 s that fell to zero such circuits, and placements dropped from 13 to 8.
+The resampling grid is measured from the meter's own history rather than fixed: a grid coarser than the meter's cadence lets one circuit claim devices from unrelated areas.
 
 ### No candidate versus nothing to look at
 
 A device that never switched during the window cannot be placed. Correlation and step matching both work on transitions.
 
-This is a property of the window, not the device. Network gear draws very differently when it starts; it is simply never switched. Six of seven rack PDU outlets report `no transition in window` across three days.
+This is a property of the window, not the device. Network gear draws very differently when it starts; it is simply never switched. Such a device reports `no transition in window`.
 
 The test is steps, not spread. A light on 3% of the time has an identical 95th and 5th percentile; slow thermal drift has a wide one.
 
@@ -661,7 +634,7 @@ The only check here that alerts on too little. A freezer that stopped cycling cr
 
 `learn` records when each shape ran, so every named fingerprint carries its own cadence: median and 90th-percentile gap between runs. Below five runs it records nothing, because four gaps cannot distinguish "runs weekly" from "ran four times and stopped".
 
-`binary_sensor.silent_appliance` turns on when a named appliance has been silent for more than twice its own p90 gap.
+`binary_sensor.power_fingerprint_silent_appliance` turns on when a named appliance has been silent for more than its own p90 gap times the confidence setting's patience (3 for Cautious, 2 for Balanced, 1.5 for Eager).
 
 ### Blind time is not silence
 
@@ -672,142 +645,45 @@ Unobserved seconds are tracked per circuit and subtracted before judging, from t
 | A circuit `unavailable` at a poll | One poll interval unobserved. |
 | Home Assistant restarted | The whole gap since the last recorded poll. |
 
-When more than half the window was unobserved the answer is `unknown`. The `unjudgeable` attribute names which appliances are being declined rather than counted healthy.
+When more than half of the silent stretch was unobserved the answer is `unknown`. The `unjudgeable` attribute names which appliances are being declined rather than counted healthy.
 
 Last-seen times are persisted, so a restart does not reset every appliance to "never seen".
 
 ## Virtual circuits
 
-For houses with no per-circuit clamps. Infers large appliances from a whole-house meter: a dryer, an oven, an air conditioner, a well pump, an EV charger. It does not infer lamps.
+A workstation tool, `tools/virtual_circuits.py`, not an entity: the integration does not load it. For houses with no per-circuit clamps. It infers large appliances from a whole-house meter: a dryer, an oven, an air conditioner, a well pump, an EV charger. It does not infer lamps.
 
 A load is identified by its on-step and matching off-step. `segment()` is not usable, because it finds runs by watching a trace fall back to idle and a whole-house trace never does.
 
-Level shifts, not adjacent samples. A compressor ramps over half a minute, so a 2 kW load arrives as several smaller deltas and no single one clears the bar. Comparing the median of the samples before a point against the median after sees the ramp as one step. On the development install that took the result from 0 paired runs to 168, at 1572-2628 W over 19-24 minutes.
+Level shifts, not adjacent samples. A compressor ramps over half a minute, so a 2 kW load arrives as several smaller deltas and no single one clears the bar. Comparing the median of the samples before a point against the median after sees the ramp as one step.
 
 ### The floor is the meter's own noise floor
 
-Swept against the 27 real clamps, the fraction of inferred runs that magnitude-match a real circuit:
+`--validate` sweeps the floor against a house that also has real clamps and reports the fraction of inferred runs that magnitude-match a real circuit. Raising the floor filters out single appliances rather than noise: what survives is the moments when several loads moved together, and a combination matches no individual circuit. The default is the meter's measured noise floor, with no fixed minimum, since a constant taken from one install destroys accuracy on another.
 
-| Floor | Shapes | Match rate |
-|---|---|---|
-| 69 W, the measured noise floor | 4 | 69% |
-| 138 W | 5 | 52% |
-| 345 W | 4 | 29% |
-| 967 W | 3 | 19% |
-| 1934 W | 2 | 0% |
+The pair rate, the fraction of level shifts that find a partner, is not used to tune it: it stays high at floors that match no real circuit.
 
-Raising the floor filters out single appliances rather than noise: what survives at 2 kW is the moments when several loads moved together, and a combination matches no individual circuit.
-
-Pair rate, the fraction of level shifts that find a partner, is not used to tune this. It reaches 97% at the floor that matches 0%.
-
-### A worked example
-
-Circuit 25 carries a garage refrigerator and nothing else, so the mains has to find something only the CT can see.
-
-```
-circuit 25, 2 days     85 runs   median step 103 W   median 1 min
-the mains at 69 W      526 inferred runs
-
-55 of the 85 runs are above the mains floor
-50 of those were found in the mains          91%
-30 were below the floor and unfindable
-```
-
-With the same runs shifted in time:
-
-| Shift | Still matched |
-|---|---|
-| +3 h | 78% |
-| +7 h | 64% |
-| +13 h | 45% |
-| +19 h | 40% |
-
-So 91% against a 40% chance floor. 526 inferred runs across two days is one every five and a half minutes, and a one-minute compressor cycle overlaps one constantly.
-
-Detecting an event in the aggregate works. Attributing it to a specific appliance on time and magnitude alone does not.
-
-### What this house is not representative of
-
-- Measured in the hottest week of the year, with two air conditioners, fans and compressors cycling. Its 95th-percentile movement is 69 W, which is high.
-- Both air conditioners have soft starts, which most houses do not, and which is why a compressor here ramps over half a minute.
-- Several large loads run continuously rather than alone. The good case is a dryer, an oven or a charger, which run by themselves and stop.
+Detecting an event in the aggregate works. Attributing it to a specific appliance on time and magnitude alone does not. It is reliable above roughly a kilowatt and unreliable below, and best for loads that run by themselves and stop, such as a dryer, an oven or a charger.
 
 ### Subtracting self-metering devices
 
 A device that meters itself needs no inference; it is already an exact virtual circuit. `--subtract` removes its trace from the aggregate before inferring.
 
-On the development install it changed the match rate by nothing, because the metered devices are lights against a 4-6 kW aggregate. It is for a metered device that is large against the aggregate, such as a smart-plugged dryer or an EV charger.
+It is for a metered device that is large against the aggregate, such as a smart-plugged dryer or an EV charger; a lamp changes nothing against a kilowatt aggregate.
 
-## Roadmap
+## Design choices
 
-- Signature drift as health: compare an appliance against its own history. A fridge duty cycle creeping 40% to 70%, a pump's start current climbing.
-- Runtime-based maintenance: blower hours since filter change, dryer cycles since duct clean.
-- Away-mode safety: alarm armed away plus a 2 kW load on the oven circuit.
-- Tariff-aware shifting: fingerprints plus a tariff become "run the dryer after 9pm".
-
-### Deliberate non-goals
-
-No deep learning. The data volumes do not justify it and an unexplainable classifier is worthless once it drives an alert. The most useful feature so far, the floor while running, came from domain knowledge.
+No deep learning. The data volumes do not justify it and an unexplainable classifier is worthless once it drives an alert. The most useful feature, the floor while running, came from domain knowledge.
 
 No cloud. Everything runs locally against sensors already in Home Assistant.
 
-## Quality scale
+## Documentation and licence
 
-Built to Home Assistant's Integration Quality Scale, tracked rule by rule in [`quality_scale.yaml`](custom_components/power_fingerprint/quality_scale.yaml) with a reason on every exemption.
-
-Every rule is `done` or `exempt` with a written reason, and the file says which. `test-coverage` is `done`: coverage is over 99% of `custom_components/power_fingerprint` and the build fails below 95%.
-
-The GitHub `Tests` workflow runs both test suites under coverage with that gate, mypy with the full strict block and the offline validator on every push, against Home Assistant 2026.8.3 on Python 3.14. `tools/validate_local.py` checks the file against the pinned rule list, refuses to let `manifest.json` claim a tier, and refuses `test-coverage: done` if the workflow ever loses the gate.
-
-The scale is a core-integration concept. A custom integration builds to the rules and is not scored.
-
-## Tests
-
-```bash
-python -m pytest tests/ -q
-python3.14 tools/validate_local.py
-```
-
-`tools/validate_local.py` is 3.14 source and reports a SyntaxError under an older interpreter. `tools/hooks/pre-push` runs it at push time and picks its interpreter by version; install it with `cp tools/hooks/pre-push .git/hooks/pre-push`.
-
-342 tests cover the pure modules - `analysis`, `fingerprint`, `attribution`, `verify`, `virtual`, `breaker`, `outage`, `correlate` - and `tools/labelled_set.py`, which import nothing from Home Assistant and are loaded by path, so they run on a bare checkout.
-
-`tests/fixtures/breaker_trips.json` holds recorder windows from one install with every entity id replaced by a generic one: a 7-second breaker flip, a Home Assistant restart, one integration dropping 22 entities with no circuit moving, eight appliance circuits reaching the noise floor, and 720 hourly minima per circuit. `tests/test_breaker_replay.py` replays them through the trip detector.
-
-`tools/validate_local.py` also refuses a development host or device in the published tree and in the commits a push carries, message included. Five rules:
-
-| Rule | What it refuses | Where it runs |
-|---|---|---|
-| address | A literal inside the CIDRs pinned in `tools/_netblocks.py`, IPv4 and IPv6. | Every run. |
-| URL host | A URL whose host is one of those addresses or ends in a private suffix. | Every run. |
-| private suffix | A bare host ending in a suffix from the pinned list, such as `.lan` or `.internal`. | Every run. |
-| device identifier | A MAC, EUI-48 or EUI-64 literal with a vendor OUI. Locally administered addresses and the pinned documentation forms are exempt. | Every run. |
-| bare name | A development host named in prose. The names come from `PF_INTERNAL_HOSTS`, the gitignored `.internal-hosts` or the git remotes. | A workstation run. |
-
-Neither workflow supplies the names, so the bare-name rule is a workstation gate and the CI run says so. The reason is not the printed string, which is redacted under `CI`: a report names the file and the line, which on a public repository locates the string either way, and a repository secret would be a second copy of the names outside the network. In a fresh clone with `CI=true` and no names the run exits 0, with a note naming `PF_INTERNAL_HOSTS` and stating which rules the result covers.
-
-The commit half reads `PF_PUSH_RANGE`, which the GitHub `Tests` workflow sets from the push event; the forge's validator runs on dispatch, which names no earlier commit, so it sets none. A range derived from the tracking branch answers on a workstation and cannot answer in CI, where a checkout points that branch at the commit it checked out; a derived range that reads nothing is reported as coverage the run did not have rather than as a count of zero.
-
-A match under `CI` prints the file, the line and the rule with the matched text replaced by `[redacted]`. A local run prints the match. Each matcher fires on a control line built at runtime first, and the redaction is controlled the same way, so a clean result is a matcher that matched rather than one that stopped working.
-
-272 more in `tests/ha/` cover the Home Assistant layer.
-
-| Area | What is covered |
+| | |
 |---|---|
-| Entry lifecycle | Setup, unload and removal; the store goes with the entry. |
-| Flows | Config, reconfigure and options, each validation refusal followed by a recovery to a created entry; the sensors setup pre-selects and the ones it will not guess, the Advanced section, the price step and the check-again step. |
-| Entities | Derived values, availability, device grouping, the appliance sensor following its circuit, the diagnostics download carrying no entity id. |
-| Store | Evidence strength deciding which answer stands and the conflicts kept, `measured` reserved for probes on write and on the minor-2 migration, amendments to a trip adding up, device ratings kept across a reload and absent from a minor-2 store, and the rename migration. |
-| Dashboard | The energy dashboard reader, price and power sensors, against every shape the energy schema has had. |
-| Coordinator | The recorder seed, blind-time accounting behind the absence alert, and unit conversion at ingestion. |
-| Actions | All nine driven end to end, the history actions against recorded history, including the probe's restore path, its five refusals and the automations it pauses, and `record_breaker_evidence`'s timing refusals, its refusal of casualties on a trip with no return, a second import adding to the first, and `correlate`'s roles, fits and context list against recorded state changes, ratings and stored kinds. |
-| Breaker trips | One assignment per device and the event, arming after startup, eligibility from statistics, what is excluded as a casualty, a probe never overwritten. |
-| Outage evidence | A trip with a Zigbee device, a Z-Wave node and a TV on a measured trip's timings; a TV switched off by a person; a node that never comes back; a refused incident; a circuit dead past the limit; a second trip during an outage; probing off; an unload mid-outage; a request that hangs; discovery leaving out battery and lock devices, enabled or disabled; reading a failed request by its cause; a return near the dead limit; a return that does not hold, before and after the first probe; the controls cut off at the window's end; one media entity going off, and one unreadable; a device with its main entity disabled; an incident opened during a run. |
+| [docs/development.md](docs/development.md) | Tools, tests and the quality scale. |
+| [docs/contributing.md](docs/contributing.md) | How to report a problem or send a change. |
+| [CHANGELOG.md](CHANGELOG.md) | What each release changed. |
+| [SECURITY.md](SECURITY.md) | Reporting a vulnerability. |
+| [LICENSE](LICENSE) | MIT. |
 
-They skip when the harness is absent. On Windows `tests/winposix.py` supplies `fcntl` and `resource`, releases `socketpair` from the harness's socket block, and selects the selector event loop. `pyproject.toml` loads it with `-p tests.winposix`, before the harness plugin reaches the `fcntl` import.
-
-GitHub Actions runs both suites on every push under one coverage measurement and fails the build below 95%. It is 99%.
-
-## Licence
-
-MIT.
