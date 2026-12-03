@@ -681,8 +681,7 @@ No cloud. Everything runs locally against sensors already in Home Assistant.
 
 | | |
 |---|---|
-| [docs/development.md](docs/development.md) | Tools, tests and the quality scale. |
-| [docs/contributing.md](docs/contributing.md) | How to report a problem or send a change. |
+| [docs/development.md](docs/development.md) | How to report a problem or send a change, tools, tests and the quality scale. |
 | [CHANGELOG.md](CHANGELOG.md) | What each release changed. |
 | [SECURITY.md](SECURITY.md) | Reporting a vulnerability. |
 | [LICENSE](LICENSE) | MIT. |

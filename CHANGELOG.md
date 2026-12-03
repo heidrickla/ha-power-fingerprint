@@ -8,7 +8,7 @@ This file starts at 0.17.0. Earlier versions were developed against one install 
 
 ### Changed
 
-- The README documents all nine actions, with the fields of `correlate` and `set_device_power`, and no longer states measurements from one install or an entity id that does not exist. `docs/development.md` holds the tools, tests and quality scale notes, and `docs/contributing.md` the contribution rules. The screenshots are retaken.
+- The README documents all nine actions, with the fields of `correlate` and `set_device_power`, and no longer states measurements from one install or an entity id that does not exist. `docs/development.md` holds the contribution rules and the tools, tests and quality scale notes. The screenshots are retaken.
 - `SECURITY.md` lists the nine actions and names the two administrator actions.
 
 ## [0.22.1] - 2026-10-31
