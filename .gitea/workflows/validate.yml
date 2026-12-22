@@ -115,7 +115,7 @@ jobs:
         run: |
           python -m venv "$RUNNER_TEMP/venv"
           "$RUNNER_TEMP/venv/bin/python" -m pip install --quiet "uv==0.11.31"
-          "$RUNNER_TEMP/venv/bin/python" -m uv pip install --quiet \
+          "$RUNNER_TEMP/venv/bin/python" -m uv pip install -c constraints.txt --quiet \
             --python "$RUNNER_TEMP/venv/bin/python" \
             "mypy==1.18.2" "pytest-homeassistant-custom-component==0.13.357"
 
