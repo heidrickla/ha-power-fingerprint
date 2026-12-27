@@ -1195,14 +1195,18 @@ def main() -> int:
             if coverage_status == "done":
                 workflow = read(ROOT, ".github", "workflows", "tests.yml")
                 check(
-                    "--cov-fail-under=95" in workflow,
+                    re.search(r"coverage report .*--fail-under=95\b", workflow)
+                    is not None,
                     "test-coverage is done but the Tests workflow does not gate "
-                    "on --cov-fail-under=95",
+                    "on coverage report --fail-under=95",
                 )
                 check(
-                    "--cov-append" in workflow,
+                    re.search(
+                        r"coverage combine .*coverage\.pure.*coverage\.ha", workflow
+                    )
+                    is not None,
                     "test-coverage is done but the gate does not span both "
-                    "suites - --cov-append is missing",
+                    "suites - coverage combine of the two is missing",
                 )
         except ImportError:
             check(

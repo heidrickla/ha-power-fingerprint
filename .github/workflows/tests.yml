@@ -56,24 +56,6 @@ jobs:
           .venv/bin/python -m uv pip install -c constraints.txt --python .venv/bin/python "mypy==1.18.2" "ruff==0.15.21" \
             "pytest-homeassistant-custom-component==0.13.357"
       - run: echo "$PWD/.venv/bin" >> "$GITHUB_PATH"
-      - run: ruff check .
-      - run: ruff format --check .
-      # The pure modules import nothing from Home Assistant; the harness
-      # plugin is disabled so its autouse fixtures do not attach to them.
-      # Measured with coverage but reported by the second run: the gate is on
-      # the union of the two suites, since each covers what the other cannot.
-      - run: >-
-          python -m pytest tests -q --ignore=tests/ha -p no:homeassistant
-          --cov=custom_components/power_fingerprint --cov-report=
-      # The Home Assistant layer, appended to the same coverage data, and the
-      # gate the test-coverage rule asks for.
-      - run: >-
-          python -m pytest tests/ha -q
-          --cov=custom_components/power_fingerprint --cov-append
-          --cov-report=term-missing --cov-fail-under=95
-      # The full strict block, with Home Assistant importable: the run that
-      # means something. Locally without Home Assistant every HA class is Any.
-      - run: python -m mypy custom_components/power_fingerprint
       # The range this event carries, for the queued-commit half of the host
       # scan. A derived range cannot answer here: the checkout points
       # refs/remotes/origin/main at the commit it checked out, so
@@ -102,6 +84,14 @@ jobs:
           else
             echo "no earlier commit this checkout can reach, so no range is set"
           fi
+      # Side by side on the runner's four processors. Each check runs to its end and prints its
+      # output, and any that fails fails the step.
+      #
+      # pure: those modules import nothing from Home Assistant; the harness plugin is disabled so its
+      # autouse fixtures do not attach to them.
+      # mypy: the full strict block, with Home Assistant importable: the run that means something.
+      # Locally without Home Assistant every HA class is Any.
+      # validator:
       # No PF_INTERNAL_HOSTS. Every report redacts its match under CI, so the
       # printed string is not the reason: a report names the file and the line,
       # which on a public repository locates the string whether or not the
@@ -112,4 +102,38 @@ jobs:
       # PF_PUSH_RANGE, each on a control line first, so a clean result is not a
       # matcher that stopped matching. The bare-name rule is a workstation
       # gate, run by tools/hooks/pre-push.
-      - run: python tools/validate_local.py
+      - name: Lint, both suites, types and the validator
+        run: |
+          out="$RUNNER_TEMP/checks"
+          mkdir -p "$out"
+          names=() pids=()
+          check() {
+            local name=$1
+            shift
+            "$@" > "$out/$name.log" 2>&1 &
+            names+=("$name")
+            pids+=($!)
+          }
+          check ruff sh -c 'ruff check . && ruff format --check .'
+          check pure env COVERAGE_FILE="$RUNNER_TEMP/coverage.pure" python -m pytest tests -q --ignore=tests/ha \
+            -p no:homeassistant -p no:cacheprovider --cov=custom_components/power_fingerprint --cov-report=
+          check home-assistant env COVERAGE_FILE="$RUNNER_TEMP/coverage.ha" python -m pytest tests/ha -q -n 3 --dist worksteal \
+            --cov=custom_components/power_fingerprint --cov-report=
+          check mypy python -m mypy custom_components/power_fingerprint
+          check validator python tools/validate_local.py
+          failed=
+          for i in "${!pids[@]}"; do
+            if wait "${pids[$i]}"; then state=passed; else state=FAILED; failed=1; fi
+            echo "=== ${names[$i]} $state"
+            cat "$out/${names[$i]}.log"
+          done
+          if [ -n "$failed" ]; then
+            echo "::error::a check failed; its output is under FAILED above"
+            exit 1
+          fi
+      # The gate the test-coverage rule asks for, on the union of the two suites: each covers what
+      # the other cannot. combine refuses a missing or empty data file.
+      - name: Coverage of both suites
+        run: |
+          python -m coverage combine --data-file="$RUNNER_TEMP/coverage" "$RUNNER_TEMP/coverage.pure" "$RUNNER_TEMP/coverage.ha"
+          python -m coverage report --data-file="$RUNNER_TEMP/coverage" --show-missing --fail-under=95
